@@ -19,7 +19,8 @@ REPO="$T_CLONE_DIR"
 BRANCH="$T_BRANCH"
 STATE="$T_STATE"
 CHANGED="$T_OUT/changed-files.txt"
-PRIO="$T_OUT/prio-diff.jsonl"
+# PRIO is set below once $LAST/$NEW are known (it is keyed to the delta range).
+LOCK="$HUNT/out/.watch.lock"
 
 log() { printf '\033[1;36m[watch:%s]\033[0m %s\n' "$T_NAME" "$*"; }
 die() { printf '\033[1;31m[watch:%s] ERROR:\033[0m %s\n' "$T_NAME" "$*" >&2; exit 1; }
@@ -49,6 +50,11 @@ fi
 
 log "delta ${LAST:0:12}..${NEW:0:12}"
 
+# Candidate file keyed to this exact delta: a resume tick (baseline held, same
+# origin HEAD) reuses the cached scan instead of recomputing it over every file.
+RANGE_SHA="${LAST:0:12}_${NEW:0:12}"
+PRIO="$T_OUT/prio-diff-$RANGE_SHA.jsonl"
+
 if ! git -C "$REPO" cat-file -e "$LAST^{commit}" 2>/dev/null; then
   log "last-seen commit not in local history; deepening..."
   git -C "$REPO" fetch --deepen=500 origin "$BRANCH" >/dev/null 2>&1 || true
@@ -74,19 +80,36 @@ if (( N_CHANGED == 0 )); then
 fi
 log "$N_CHANGED in-scope changed file(s)"
 
-# Bug-class scan scoped to the delta, via this target's rule profile (SINKS).
-RULE_PROFILE="$T_RULE_PROFILE" SCAN_GLOBS="$T_SCAN_GLOBS" \
-  bash "$HUNT/rules/scan.sh" "$REPO" "$PRIO" "$CHANGED"
+# Serialize the expensive scan+triage across targets: one target holds the
+# OmniRoute pool at a time, so a big backlog can't starve the quick targets and
+# four ticks don't collide. Non-blocking -- if another target holds it, retry
+# on the next timer tick. The fd (and thus the lock) is released on exit, even
+# if the run is killed.
+exec {LOCKFD}>"$LOCK" || die "cannot open lock $LOCK"
+if ! flock -n "$LOCKFD"; then
+  log "another target holds the triage lock; will retry next tick."
+  exit 0
+fi
 
-# Source-side: trust/privilege ENTRY POINTS defined in the changed files, merged
-# into the same candidate file so one triage pass covers sinks + sources. The
-# working tree is already at NEW, so the symbol index reflects the new code.
-EP_DIFF="$T_OUT/entrypoints-diff.jsonl"
-EP_CHANGED="$CHANGED" EP_OUT="$EP_DIFF" python3 -I "$HUNT/orchestrator/entrypoints.py" 2>/dev/null || true
-if [[ -s "$EP_DIFF" ]]; then
-  N_EP=$(grep -c . "$EP_DIFF" 2>/dev/null) || N_EP=0
-  cat "$EP_DIFF" >> "$PRIO"
-  log "+ $N_EP entry-point candidate(s) in the delta"
+# Bug-class scan (SINKS) + source-side ENTRY POINTS, merged into one candidate
+# file keyed by the delta. Build it atomically (tmp + rename) so the cache is
+# only ever a COMPLETE scan; a resume tick reuses it instead of re-scanning the
+# whole changed-file set. The working tree is already at NEW, so the symbol
+# index reflects the new code.
+if [[ -s "$PRIO" ]]; then
+  log "reusing cached scan for $RANGE_SHA ($(grep -c . "$PRIO" 2>/dev/null || echo 0) candidate(s))"
+else
+  TMP_PRIO="$PRIO.tmp.$$"
+  RULE_PROFILE="$T_RULE_PROFILE" SCAN_GLOBS="$T_SCAN_GLOBS" \
+    bash "$HUNT/rules/scan.sh" "$REPO" "$TMP_PRIO" "$CHANGED"
+  EP_DIFF="$T_OUT/entrypoints-diff.jsonl"
+  EP_CHANGED="$CHANGED" EP_OUT="$EP_DIFF" python3 -I "$HUNT/orchestrator/entrypoints.py" 2>/dev/null || true
+  if [[ -s "$EP_DIFF" ]]; then
+    N_EP=$(grep -c . "$EP_DIFF" 2>/dev/null) || N_EP=0
+    cat "$EP_DIFF" >> "$TMP_PRIO"
+    log "+ $N_EP entry-point candidate(s) in the delta"
+  fi
+  mv -f "$TMP_PRIO" "$PRIO"
 fi
 
 N_CAND=$(grep -c . "$PRIO" 2>/dev/null) || N_CAND=0
@@ -99,9 +122,14 @@ log "$N_CAND candidate(s) -> triaging through OmniRoute (full-hunk context)"
 
 SHORT="${NEW:0:12}"
 DIFF_OUT="$T_OUT/triage-diff-$SHORT.jsonl"
-: > "$DIFF_OUT"
+# Do NOT truncate: DIFF_OUT is keyed by $NEW, so a resume tick (baseline held,
+# same HEAD) reopens this same file and the triage runner skips ids already in
+# it (same-sha dedup) to continue where it stopped. Truncating here would wipe
+# partial progress every tick and the backlog would never converge. The runner
+# opens it in append mode, creating it on the first pass.
 # TARGET_JSON is already exported by target_load so the runner uses this target.
 TRIAGE_IN="$PRIO" TRIAGE_OUT="$DIFF_OUT" TRIAGE_PRIOR="" TRIAGE_CTX="${TRIAGE_CTX:-40}" \
+  TRIAGE_DEADLINE_SEC="${TRIAGE_DEADLINE_SEC:-1500}" \
   python3 -I "$HUNT/orchestrator/triage_omniroute.py"
 TRIAGE_RC=$?   # 0 = every candidate triaged; 2 = stopped early (Gemini 429/unavailable)
 if (( TRIAGE_RC != 0 )); then
@@ -154,6 +182,7 @@ PENDING="$T_OUT/triage-pending.json"
 if (( TRIAGE_RC == 0 )); then
   echo "$NEW" > "$STATE"
   rm -f "$PENDING"
+  rm -f "$T_OUT"/prio-diff-*.jsonl "$T_OUT"/prio-diff-*.jsonl.tmp.*
   log "done. report: $REPORT   state advanced to $SHORT"
 else
   # Do NOT advance the baseline: leaving $STATE at $LAST means next run re-diffs

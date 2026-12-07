@@ -8,5 +8,8 @@ Type=oneshot
 # Needs the OmniRoute gateway on localhost:20128 and config/.env present.
 # %h is the user's home dir (this is a --user unit); assumes the repo at ~/vuln-hunt.
 ExecStart=/usr/bin/bash %h/vuln-hunt/scripts/watch-repo.sh %i
-TimeoutStartSec=1800
+# Backstop only: the triage runner self-limits to TRIAGE_DEADLINE_SEC (1500s)
+# and exits cleanly, so a run should not reach this. The margin above 1500s
+# covers fetch + the first (uncached) delta scan + report writing on a big target.
+TimeoutStartSec=2100
 Nice=10

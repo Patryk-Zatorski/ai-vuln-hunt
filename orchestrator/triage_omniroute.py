@@ -45,6 +45,10 @@ BATCH = int(os.environ.get("TRIAGE_BATCH", "10"))
 CTX   = int(os.environ.get("TRIAGE_CTX", "6"))   # watch-repo.sh raises this for full-hunk TOCTOU context
 SLEEP = int(os.environ.get("TRIAGE_SLEEP", "2")) # OmniRoute spreads load; pace tighter than raw Gemini
 MAXRETRY = 6
+# >0: stop cleanly between batches after this many wall-clock seconds and exit 2
+# (resumable), so the caller's systemd run is never SIGKILLed mid-triage and
+# always gets to write its report + backlog marker. 0 = no limit (manual sweeps).
+DEADLINE = int(os.environ.get("TRIAGE_DEADLINE_SEC", "0"))
 
 SYS = _target.build_sys(TGT) + feedback.exemplars_block(FB) + feedback.lessons_block(FB)
 
@@ -166,8 +170,12 @@ def main():
     sys.stderr.flush()
 
     incomplete = False
+    t0 = time.monotonic()
     with open(OUT, "a", encoding="utf-8") as out:
         for i in range(0, len(todo), BATCH):
+            if DEADLINE and time.monotonic() - t0 > DEADLINE:
+                sys.stderr.write(f"deadline {DEADLINE}s reached after {i}/{len(todo)} candidate(s); stopping (resumable)\n")
+                sys.stderr.flush(); incomplete = True; break
             batch = todo[i:i+BATCH]
             res = call(base, key, model, build_user(batch))
             if res is None:
