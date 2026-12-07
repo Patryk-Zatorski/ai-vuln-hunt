@@ -1,0 +1,20 @@
+{
+  "name": "example",
+  "repo_url": "https://github.com/example-org/example-app.git",
+  "branch": "main",
+  "clone_dir": "~/hunt-targets/example",
+  "clone_blob_limit": "200k",
+  "rule_profile": "shell",
+  "scan_globs": ["*.sh", "*.bash", "bin/*", "install/**"],
+  "watch_path_filter": "\\.(sh|bash)$|^bin/|^install/",
+  "program": {
+    "platform": "hackerone",
+    "handle": "example",
+    "asset": "github.com/example-org/example-app",
+    "bounty": "describe the reward tiers here (drives nothing; context for you)",
+    "verify_branch": "main (default); verify a finding against it before submitting",
+    "note": "Free-text notes to yourself about scope routes, exclusions, etc."
+  },
+  "lang_hint": "one short phrase describing the codebase, e.g. 'a CLI tool; mostly bash'",
+  "eligibility_bar": "Eligibility bar (apply strictly):\n- A finding MUST cross a security boundary: an untrusted or LOWER-privileged party\n  gains access/permissions/control they did not already have (e.g. unprivileged\n  local user -> root, or untrusted input -> code execution).\n- OUT OF SCOPE / NOT eligible: denial-of-service / crashes; anything that requires\n  the attacker to ALREADY have privileged access; pure robustness issues that cross\n  no boundary; upstream/third-party code (unless the bug is in how this project\n  integrates it); development-only code or tests.\n- Replace this text with the real program's scope. It is injected verbatim into the\n  triage prompt, so be specific about what IS and ISN'T a qualifying boundary."
+}

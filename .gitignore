@@ -1,0 +1,15 @@
+config/.env
+out/
+# db/ is runtime output, EXCEPT the dispositions store — the portable
+# false-positive/clean knowledge base that feeds the triage feedback loop.
+db/*
+!db/hallucinations/
+db/hallucinations/*
+!db/hallucinations/dispositions.jsonl
+reports/
+*.log
+rules/semgrep-rules/
+
+# Python bytecode caches
+__pycache__/
+*.py[cod]

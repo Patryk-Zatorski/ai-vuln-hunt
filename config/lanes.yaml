@@ -1,0 +1,40 @@
+# Sensitivity-routing config for the vuln hunt loop.
+# Code names a LANE, never a provider. The router maps lane -> model alias.
+# All aliases resolve through the OmniRoute OpenAI-compatible endpoint.
+
+omniroute:
+  base_url: "http://localhost:20128/v1"
+  # API keys are NOT stored here. See config/.env (gitignored). Router reads them from env.
+
+lanes:
+  # Bulk work on PUBLIC data only (omarchy source at quattro, scanner hits).
+  # Training-tier provider is acceptable here because the input is already public.
+  public:
+    model: "gemini-free"          # OmniRoute alias -> Google Gemini free tier
+    key_env: "GEMINI_API_KEY"
+
+  # Sensitive work: PoCs, exploit chains, validation evidence, draft reports.
+  # MUST resolve to a no-training path before sensitive artifacts are produced.
+  sensitive:
+    # Current choice: Claude via the user's Pro subscription, handled by the
+    # Claude Code agent directly (no API key, no OmniRoute hop). See note below.
+    model: "claude-agent-direct"
+    key_env: null
+
+# Fail-safe: any untagged call is treated as sensitive.
+default_tag: "sensitive"
+
+# INTERLOCK: PoC synthesis / report drafting / exploit reasoning stay GATED OFF
+# while the sensitive lane resolves to a training-tier model. Flip to true only
+# once the sensitive lane is a verified no-train path.
+sensitive_lane_is_no_train: true   # true: Claude Pro w/ training disabled by user
+
+# NOTE on the sensitive lane:
+# A Claude.ai Pro subscription is NOT an Anthropic API key and cannot be plugged
+# into OmniRoute. Two clean ways to run the sensitive lane under that subscription:
+#   (A) Let the Claude Code agent do sensitive steps directly (current setting).
+#       No key needed; runs under your subscription with training disabled.
+#   (B) Get an Anthropic API key (console.anthropic.com, pay-per-token, separate
+#       from the subscription) and route it through OmniRoute as a normal alias.
+# If you later move to Ollama Cloud DeepSeek, verify its ToS (no-train, retention,
+# data location) first, then set lanes.sensitive.model to that alias.

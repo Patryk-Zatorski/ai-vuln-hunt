@@ -1,0 +1,12 @@
+[Unit]
+Description=Vuln hunt - triage new commits for target %i
+After=network-online.target docker.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+# Needs the OmniRoute gateway on localhost:20128 and config/.env present.
+# %h is the user's home dir (this is a --user unit); assumes the repo at ~/vuln-hunt.
+ExecStart=/usr/bin/bash %h/vuln-hunt/scripts/watch-repo.sh %i
+TimeoutStartSec=1800
+Nice=10
