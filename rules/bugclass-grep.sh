@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Static bug-class triage for the omarchy repo (public lane).
+# Static bug-class triage for a target repo (public lane).
 # Produces candidate hits as JSONL for the LLM triage sweep.
-# Usage: bugclass-grep.sh <path-to-omarchy-repo> <out.jsonl> [changed-files.txt]
+# Usage: bugclass-grep.sh <path-to-target-repo> <out.jsonl> [changed-files.txt]
 #   - 2 args: scan the whole repo (full sweep).
 #   - 3rd arg: a file listing repo-relative paths (one per line) to scan ONLY
 #     those files — used by watch-repo.sh to triage just a diff.
@@ -76,7 +76,7 @@ emit() { # class, desc, pattern, globs...
 
 # The "shell universe" to scan for the shell-oriented classes. Overridable per
 # target via SCAN_GLOBS (newline-separated, from the target's scan_globs); the
-# default is the omarchy set so existing runs are unchanged. The repo-wide '*'
+# default is a shell-file set so existing runs are unchanged. The repo-wide '*'
 # classes (curl|bash, world-writable chmod, systemd/polkit) stay repo-wide so
 # they catch those idioms in any file type.
 SHELL=()
@@ -119,7 +119,7 @@ if [[ "$TOCTOU_GATE" == 1 ]]; then
   # privilege: elevation, or any reference to a system path (reading/writing system
   # state implies a root context); untrusted: remote-content ingest / staging dirs.
   _toc_priv='\bsudo\b|\bpkexec\b|\bdoas\b|ExecStart=|setuid|setcap|\bchown\b| -o[= ]root|(^|[^A-Za-z0-9._-])/(etc|usr|opt|boot|srv)/|/var/(lib|log|cache)/|/usr/lib'
-  _toc_untr='\b(git|gh)\s+(clone|pull|fetch|repo)\b|\bcurl\b|\bwget\b|/themes?/|/plugins?/|/webapps?/|--install-extension|/current/|\.config/omarchy'
+  _toc_untr='\b(git|gh)\s+(clone|pull|fetch|repo)\b|\bcurl\b|\bwget\b|/themes?/|/plugins?/|/webapps?/|--install-extension|/current/|/\.config/'
   _toc_globs=(); for g in "${SHELL[@]}"; do _toc_globs+=(-g "$g"); done
   while IFS= read -r kf; do
     [[ -n "$kf" ]] && _TOCGATE_KEEP["${kf#$REPO/}"]=1
@@ -185,7 +185,7 @@ emit untrusted-parse "reads/evals a config or theme file into shell" \
   '(source|\.)\s+.*(theme|config|\.conf|\.sh)\b' "${SHELL[@]}"
 
 # 7) untrusted-content ingest / inclusion from an untrusted control sphere (CWE-829)
-#    The omarchy desktop threat model: a theme/plugin/webapp is installed from a URL
+#    The desktop-app threat model: a theme/plugin/webapp is installed from a URL
 #    the user is talked into, then ITS files are loaded as code by a trusted loader
 #    (Hyprland lua, a terminal config, an editor) at the user's own privilege, with
 #    NO elevation. CVE-2026-108913 (theme-install RCE) is the accepted precedent.

@@ -1,5 +1,5 @@
 [Unit]
-Description=Run the Omarchy hunt commit-watcher for target %i periodically
+Description=Run the vuln-hunt commit-watcher for target %i periodically
 
 [Timer]
 # Every 30 minutes, and catch up on a missed run (e.g. the VM was off).

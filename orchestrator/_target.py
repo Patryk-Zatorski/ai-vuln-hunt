@@ -1,6 +1,6 @@
 """
 Shared target loader for the triage runners. Reads a target config
-(targets/<name>.json, selected by the TARGET_JSON env var; default omarchy) and
+(targets/<name>.json, selected by the TARGET_JSON env var; default example) and
 renders the triage system prompt from a generic template + the target's scope.
 
 Imported by triage_omniroute.py / triage_gemini.py. Those run under `python3 -I`,
@@ -50,7 +50,7 @@ confidence is 0.0-1.0. reason <= 30 words. Judge only what the code shows."""
 
 
 def load(path=None):
-    path = path or os.environ.get("TARGET_JSON") or os.path.join(HUNT, "targets", "omarchy.json")
+    path = path or os.environ.get("TARGET_JSON") or os.path.join(HUNT, "targets", "example.json")
     with open(path, encoding="utf-8") as f:
         t = json.load(f)
     name = t["name"]

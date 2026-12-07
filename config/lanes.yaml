@@ -7,7 +7,7 @@ omniroute:
   # API keys are NOT stored here. See config/.env (gitignored). Router reads them from env.
 
 lanes:
-  # Bulk work on PUBLIC data only (omarchy source at quattro, scanner hits).
+  # Bulk work on PUBLIC data only (the target's public source, scanner hits).
   # Training-tier provider is acceptable here because the input is already public.
   public:
     model: "gemini-free"          # OmniRoute alias -> Google Gemini free tier

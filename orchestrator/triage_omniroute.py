@@ -7,7 +7,7 @@ the single combo model to OmniRoute and lets the gateway spread load across the
 Gemini flash family (separate per-model quotas) and the key pool, with its own
 429 backoff. We keep only a thin retry for network blips.
 
-PUBLIC LANE ONLY: public omarchy source + scanner hits. No PoCs, no secrets.
+PUBLIC LANE ONLY: public target source + scanner hits. No PoCs, no secrets.
 
 Env (config/.env):
   OMNIROUTE_BASE_URL   default http://localhost:20128/v1
@@ -21,7 +21,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # -I drops the s
 import _target, feedback, symbols
 
 HUNT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-TGT  = _target.load()           # selected by TARGET_JSON env (default omarchy)
+TGT  = _target.load()           # selected by TARGET_JSON env (default example)
 FB   = feedback.load(TGT["name"])  # known-FP patterns + few-shot lessons (FEEDBACK=0 to disable)
 REPO = TGT["repo"]
 TDIR = TGT["out_dir"]

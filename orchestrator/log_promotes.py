@@ -20,7 +20,7 @@ import os, re, sys, json, argparse, datetime
 
 
 def _xdg_desktop():
-    """The XDG desktop dir. On Omarchy/Hyprland XDG_DESKTOP_DIR is $HOME itself
+    """The XDG desktop dir. On some setups XDG_DESKTOP_DIR is $HOME itself
     (no Desktop folder), so resolve it honestly instead of assuming ~/Desktop."""
     home = os.path.expanduser("~")
     try:

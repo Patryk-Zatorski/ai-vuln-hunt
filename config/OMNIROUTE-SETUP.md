@@ -1,7 +1,7 @@
 # OmniRoute setup — public (bulk) lane gateway
 
 OmniRoute is the OpenAI-compatible gateway for the **public lane only** (public
-omarchy source + scanner hits → cheap/free models). The sensitive lane never
+target source + scanner hits → cheap/free models). The sensitive lane never
 touches it. See `lanes.yaml`.
 
 ## 0. Start it
@@ -30,7 +30,7 @@ Dashboard → **Providers** → add **Google Gemini** → paste your key. Repeat
 fair-share quotas and skips a key that's cooling down (429) while siblings keep
 serving. More keys = more total quota, automatically.
 
-Only the key value goes here; nothing about you is sent. The omarchy source we
+Only the key value goes here; nothing about you is sent. The target source we
 triage is public, so sending it to Gemini free leaks nothing (see `lanes.yaml`).
 
 ## 3. THE THROUGHPUT TRICK — a per-model fan-out combo  →  Combos

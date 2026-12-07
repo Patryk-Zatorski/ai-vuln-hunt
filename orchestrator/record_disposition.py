@@ -6,13 +6,13 @@ gate verdict feeds the triage feedback loop. Append-only; refuses a duplicate id
 Examples:
   # suppress a whole false-positive pattern:
   python3 -I orchestrator/record_disposition.py --id H-FOO --kind pattern \
-      --target omarchy --file-glob 'migrations/*' --snippet-regex 'OMARCHY_[A-Z_]+' \
+      --target myapp --file-glob 'vendor/*' --snippet-regex 'UNSAFE_[A-Z_]+' \
       --match-bug-class priv-sudo --match-bug-class path-hijack \
       --lesson '...' --rationale '...'
 
   # suppress one exact candidate:
   python3 -I orchestrator/record_disposition.py --id H-BAR --kind instance \
-      --target omarchy --file bin/foo --line 42 --lesson '...'
+      --target myapp --file bin/foo --line 42 --lesson '...'
 """
 import os, sys, json, argparse, datetime, re
 
@@ -24,7 +24,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--id", required=True)
     ap.add_argument("--kind", required=True, choices=["pattern", "instance", "reference"])
-    ap.add_argument("--target", default="omarchy")
+    ap.add_argument("--target", default="example")
     ap.add_argument("--verdict", default="false-positive",
                     choices=["false-positive", "confirmed", "clean"])
     ap.add_argument("--gate", default="")

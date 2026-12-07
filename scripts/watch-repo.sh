@@ -3,7 +3,7 @@
 # code through the OmniRoute lane, with wide (full-hunk) context so multi-line
 # bugs like TOCTOU are visible. Idempotent: safe from cron / a systemd timer.
 #
-#   bash scripts/watch-repo.sh [target]      (default: omarchy)
+#   bash scripts/watch-repo.sh <target>      (target = a targets/<name>.json)
 #
 # State: out/<target>/last-seen.sha (the last commit we triaged). First run
 # records a baseline and does nothing else. Per-run output:
@@ -13,7 +13,7 @@ set -uo pipefail
 HUNT="$(cd "$(dirname "$0")/.." && pwd)"
 # shellcheck source=../lib/target.sh
 source "$HUNT/lib/target.sh"
-target_load "${1:-omarchy}" || exit 1
+target_load "${1:?usage: watch-repo.sh <target> (a targets/<name>.json)}" || exit 1
 
 REPO="$T_CLONE_DIR"
 BRANCH="$T_BRANCH"

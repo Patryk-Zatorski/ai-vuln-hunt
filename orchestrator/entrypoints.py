@@ -21,7 +21,7 @@ Profile-aware (target rule_profile):
                 root systemd ExecStart, udev RUN+=, polkit actions, setuid/pkexec.
 
 Writes out/<name>/entrypoints.jsonl.  Run: python3 -I orchestrator/entrypoints.py
-(TARGET_JSON env selects the target; default omarchy).
+(TARGET_JSON env selects the target; default example).
 """
 import os, re, sys, json, glob
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # -I drops script dir

@@ -6,10 +6,10 @@ load across the Gemini flash family. This runner is kept only for reference/fall
 and needs a raw GEMINI_API_KEY in config/.env (blank by default). Prefer triage_omniroute.py.
 
 Public-lane triage runner. Batches prioritized candidates to Gemini (free tier),
-classifies each as promote/reject/needs-context against the omarchy program's
+classifies each as promote/reject/needs-context against the target program's
 eligibility bar, and checkpoints results so a rate-limit stop is resumable.
 
-PUBLIC LANE ONLY: sends public omarchy source + scanner hits. No PoCs, no secrets.
+PUBLIC LANE ONLY: sends public target source + scanner hits. No PoCs, no secrets.
 Run with:  python3 -I orchestrator/triage_gemini.py
 """
 import os, sys, json, time, urllib.request, urllib.error, re
@@ -17,7 +17,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # -I drops the s
 import _target, feedback, symbols
 
 HUNT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-TGT  = _target.load()           # selected by TARGET_JSON env (default omarchy)
+TGT  = _target.load()           # selected by TARGET_JSON env (default example)
 FB   = feedback.load(TGT["name"])  # known-FP patterns + few-shot lessons (FEEDBACK=0 to disable)
 REPO = TGT["repo"]
 TDIR = TGT["out_dir"]
