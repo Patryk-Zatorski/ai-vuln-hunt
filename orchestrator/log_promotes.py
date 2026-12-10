@@ -52,6 +52,13 @@ _HEADER = (
 
 _KEY_RE = re.compile(r"\[\[key=(.*?)\]\]")
 
+# Structured mirror of the .txt log, consumed by the dashboard. Same dedup key.
+# Under db/ so it's gitignored (runtime state, never published).
+_STRUCTURED = os.path.join(
+    os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+    "db", "promotes", "promotes.jsonl",
+)
+
 
 def _existing_keys(path):
     try:
@@ -59,6 +66,68 @@ def _existing_keys(path):
             return set(_KEY_RE.findall(f.read()))
     except OSError:
         return set()
+
+
+def _structured_keys(path):
+    """Keys already present in the structured JSONL mirror."""
+    keys = set()
+    try:
+        with open(path, encoding="utf-8") as f:
+            for ln in f:
+                try:
+                    k = json.loads(ln).get("key")
+                except json.JSONDecodeError:
+                    continue
+                if k:
+                    keys.add(k)
+    except OSError:
+        pass
+    return keys
+
+
+def _emit_structured(target, origin, promotes, ts, path=None):
+    """Append a one-line JSON record per NEW promote to promotes.jsonl.
+
+    Additive mirror of the human-readable .txt log so the dashboard has a clean
+    structured feed. Best-effort and self-contained: any failure here is logged
+    and swallowed so it can never affect the .txt write or break a watch run."""
+    out = path or _STRUCTURED
+    try:
+        os.makedirs(os.path.dirname(out) or ".", exist_ok=True)
+        seen = _structured_keys(out)
+        n = 0
+        with open(out, "a", encoding="utf-8") as f:
+            for r in promotes:
+                cid = str(r.get("id", ""))
+                key = f"{target}::{cid}::{origin}"
+                if key in seen:
+                    continue
+                seen.add(key)
+                # id convention is "file:line:class"; fall back to explicit fields.
+                file = r.get("file")
+                line = r.get("line")
+                if (file is None or line is None) and cid.count(":") >= 2:
+                    f0, l0, _c0 = cid.rsplit(":", 2)
+                    file = file if file is not None else f0
+                    if line is None:
+                        try:
+                            line = int(l0)
+                        except ValueError:
+                            line = None
+                rec = {
+                    "key": key, "target": target, "id": cid,
+                    "file": file, "line": line,
+                    "bug_class": r.get("bug_class"), "boundary": r.get("boundary"),
+                    "confidence": r.get("confidence"),
+                    "reason": (r.get("reason") or "").strip().replace("\n", " "),
+                    "origin": origin, "ts": ts,
+                }
+                f.write(json.dumps(rec, ensure_ascii=False) + "\n")
+                n += 1
+        if n:
+            sys.stderr.write(f"[log_promotes] +{n} structured promote(s) -> {out}\n")
+    except OSError as e:
+        sys.stderr.write(f"[log_promotes] cannot write {out}: {e}\n")
 
 
 def main():
@@ -90,11 +159,15 @@ def main():
     if not promotes:
         return
 
+    ts = datetime.datetime.now().astimezone().strftime("%Y-%m-%d %H:%M %Z")
+
+    # Structured mirror for the dashboard (independent of the .txt write below).
+    _emit_structured(args.target, args.origin, promotes, ts)
+
     try:
         os.makedirs(os.path.dirname(out) or ".", exist_ok=True)
         seen = _existing_keys(out)
         new_file = not os.path.exists(out) or os.path.getsize(out) == 0
-        ts = datetime.datetime.now().astimezone().strftime("%Y-%m-%d %H:%M %Z")
         appended = 0
         with open(out, "a", encoding="utf-8") as f:
             if new_file:

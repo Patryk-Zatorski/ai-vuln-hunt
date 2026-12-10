@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>vuln-hunt dashboard</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header class="banner">
+    <div class="brand">
+      <span class="logo">🛡️</span>
+      <div>
+        <h1>vuln-hunt</h1>
+        <p class="sub">promote triage &amp; pipeline stats</p>
+      </div>
+    </div>
+    <div class="banner-right">
+      <span id="gen" class="gen"></span>
+      <a id="omniroute" class="omni-link" href="#" target="_blank" rel="noopener">
+        OmniRoute gateway ↗
+      </a>
+    </div>
+  </header>
+
+  <section id="stats" class="stats-strip" aria-label="per-target stats"></section>
+
+  <main>
+    <div class="columns">
+      <div class="col" data-section="inbox">
+        <div class="col-head">
+          <h2>Inbox <span class="count" id="count-inbox">0</span></h2>
+          <button id="triage-all" class="btn btn-claude small">⚡ Triage inbox with Claude</button>
+        </div>
+        <div class="cards" id="col-inbox"></div>
+      </div>
+      <div class="col" data-section="review">
+        <div class="col-head">
+          <h2>Human review <span class="count" id="count-review">0</span></h2>
+          <span class="col-hint">needs a PoC / gate-3</span>
+        </div>
+        <div class="cards" id="col-review"></div>
+      </div>
+      <div class="col" data-section="archive">
+        <div class="col-head">
+          <h2>Archive <span class="count" id="count-archive">0</span></h2>
+          <span class="col-hint">resolved &amp; whitelisted</span>
+        </div>
+        <div class="cards" id="col-archive"></div>
+      </div>
+    </div>
+  </main>
+
+  <!-- whitelist modal -->
+  <div id="modal" class="modal hidden">
+    <div class="modal-box">
+      <h3>Whitelist promote</h3>
+      <p class="modal-sub" id="modal-sub"></p>
+      <div id="wl-warn" class="wl-warn hidden"></div>
+      <label>Disposition kind
+        <select id="wl-kind">
+          <option value="instance">instance — this exact file:line</option>
+          <option value="pattern">pattern — a file-glob / regex family</option>
+          <option value="reference">reference — note only (no auto-suppress)</option>
+        </select>
+      </label>
+      <div id="wl-pattern-fields" class="hidden">
+        <label>file glob <input id="wl-glob" placeholder="migrations/*"></label>
+        <label>snippet regex <input id="wl-regex" placeholder="sudo\s+install\b"></label>
+      </div>
+      <label>lesson (fed to the triage prompt as a negative)
+        <textarea id="wl-lesson" rows="2" placeholder="why this is not a bug / what future triage should learn"></textarea>
+      </label>
+      <label>rationale (optional)
+        <textarea id="wl-rationale" rows="2"></textarea>
+      </label>
+      <div class="modal-actions">
+        <button id="wl-cancel" class="btn">Cancel</button>
+        <button id="wl-confirm" class="btn btn-ok">Whitelist &amp; archive</button>
+      </div>
+      <p id="wl-error" class="error hidden"></p>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+  <script src="/app.js"></script>
+</body>
+</html>

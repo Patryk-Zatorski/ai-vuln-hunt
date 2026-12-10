@@ -1,0 +1,21 @@
+[Unit]
+Description=vuln-hunt dashboard (promotes triage + pipeline stats)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+# Long-running web server (unlike the oneshot watch@ units). %h = user home;
+# assumes the repo at ~/vuln-hunt. Config/secrets (incl. DASHBOARD_TOKEN) come
+# from config/.env.
+Type=simple
+WorkingDirectory=%h/vuln-hunt
+# No EnvironmentFile: server.py reads config/.env itself with a tolerant parser
+# (systemd's strict parser would mangle values with inline # comments). The claude
+# CLI it spawns just needs PATH/HOME, which the user session already provides.
+ExecStart=/usr/bin/python3 -I %h/vuln-hunt/dashboard/server.py
+Restart=on-failure
+RestartSec=3
+Nice=10
+
+[Install]
+WantedBy=default.target
