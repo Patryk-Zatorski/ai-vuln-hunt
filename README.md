@@ -18,7 +18,7 @@ targets/<name>.json      one target = repo + rule profile + scope/eligibility pr
   └─ orchestrator/triage_omniroute.py   LLM triage via OmniRoute  → out/<name>/triage-*.jsonl
          (symbols.py enriches context, feedback.py applies known-FP lessons)
                                          │
-     scripts/watch-repo.sh              └→ orchestrator/log_promotes.py → ~/vuln-hunt-promotes.txt
+     scripts/watch-repo.sh              └→ orchestrator/log_promotes.py → db/promotes/promotes.jsonl
        (diff-only re-triage on a timer)
 ```
 
@@ -62,9 +62,9 @@ banner link to the OmniRoute gateway.
 - **Whitelist** records a disposition via `orchestrator/record_disposition.py`, so the
   next pipeline run auto-suppresses the line.
 
-Promotes are read from `db/promotes/promotes.jsonl` (written by `log_promotes.py`)
-unioned with the human `~/vuln-hunt-promotes.txt` log; the dashboard's own status lives
-in `db/promotes/dashboard-state.json` (both gitignored).
+Promotes are read from `db/promotes/promotes.jsonl` (written by `log_promotes.py`); the
+dashboard's own per-promote status lives in `db/promotes/dashboard-state.json` (both
+gitignored).
 
 ```bash
 # set DASHBOARD_TOKEN (+ optionally DASHBOARD_BIND/PORT) in config/.env, then:

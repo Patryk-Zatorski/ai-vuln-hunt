@@ -9,8 +9,8 @@ feedback/disposition store.
 
 What it shows / does:
   - Promotes checklist, sourced from db/promotes/promotes.jsonl (written by
-    log_promotes.py) UNION the human log ~/vuln-hunt-promotes.txt. Three sections
-    driven by a dashboard-owned status: Inbox -> Human Review -> Archive.
+    log_promotes.py). Three sections driven by a dashboard-owned status:
+    Inbox -> Human Review -> Archive.
   - "Triage with Claude": a background gate-3 pass via the local `claude` CLI
     (headless). needs-human / confirmed verdicts auto-escalate to Human Review.
   - "Whitelist": writes a disposition via orchestrator/record_disposition.py so
@@ -24,10 +24,9 @@ Config (config/.env or environment; environment wins):
   DASHBOARD_BIND          interface to bind (default 127.0.0.1).
   DASHBOARD_PORT          port (default 20129).
   DASHBOARD_OMNIROUTE_URL banner link (default derived from OMNIROUTE_BASE_URL).
-  DASHBOARD_CLAUDE_MODEL  model id for the gate-3 CLI call (default: CLI default).
+  DASHBOARD_CLAUDE_MODEL  model alias for the gate-3 CLI call (default: opus).
   DASHBOARD_CLAUDE_BIN    path to the `claude` binary (default: PATH lookup).
   DASHBOARD_SYMBOLS       0 to skip symbol-index reachability enrichment.
-  PROMOTES_FILE           override the human promotes log path.
 
 Run:  python3 -I dashboard/server.py
 """
@@ -105,25 +104,10 @@ OMNIROUTE_URL = _omniroute_url()
 
 
 # --------------------------------------------------------------------------- #
-# promotes: structured JSONL  UNION  human .txt log
+# promotes: the structured feed written by orchestrator/log_promotes.py
 # --------------------------------------------------------------------------- #
-_KEY_RE = re.compile(r"\[\[key=(.*?)\]\]")
-_HDR_RE = re.compile(r"^\[(?P<ts>[^\]]*)\]\s+(?P<target>.+?)\s+—\s+PROMOTE\s+\(conf\s+(?P<conf>[^)]*)\)\s+(?P<cls>.+)$")
-
-
-def _split_id(cid):
-    """'file:line:class' -> (file, line:int|None, class)."""
-    file = line = cls = None
-    if cid.count(":") >= 2:
-        file, l0, cls = cid.rsplit(":", 2)
-        try:
-            line = int(l0)
-        except ValueError:
-            line = None
-    return file, line, cls
-
-
-def _promotes_from_jsonl():
+def load_promotes():
+    """All promotes, keyed '<target>::<id>::<origin>', from db/promotes/promotes.jsonl."""
     out = {}
     try:
         for ln in open(STRUCTURED, encoding="utf-8"):
@@ -136,71 +120,10 @@ def _promotes_from_jsonl():
                 continue
             k = r.get("key")
             if k:
-                r["source"] = "structured"
                 out[k] = r  # last write wins
     except OSError:
         pass
     return out
-
-
-def _promotes_txt_path():
-    return cfg("PROMOTES_FILE", "") or os.path.join(os.path.expanduser("~"),
-                                                     "vuln-hunt-promotes.txt")
-
-
-def _promotes_from_txt():
-    """Parse the human-readable promotes log into records keyed by [[key=...]]."""
-    out = {}
-    path = _promotes_txt_path()
-    try:
-        text = open(path, encoding="utf-8").read()
-    except OSError:
-        return out
-    cur = None
-    for ln in text.splitlines():
-        m = _HDR_RE.match(ln)
-        if m:
-            conf = m.group("conf").strip()
-            try:
-                conf = float(conf)
-            except ValueError:
-                pass
-            cur = {"target": m.group("target").strip(), "confidence": conf,
-                   "bug_class": m.group("cls").strip(), "ts": m.group("ts").strip(),
-                   "source": "txt"}
-            continue
-        if cur is None:
-            continue
-        s = ln.strip()
-        if s.startswith("where :"):
-            cur["id"] = s[len("where :"):].strip()
-        elif s.startswith("origin:"):
-            cur["origin"] = s[len("origin:"):].strip()
-        elif s.startswith("bound :"):
-            cur["boundary"] = s[len("bound :"):].strip()
-        elif s.startswith("reason:"):
-            cur["reason"] = s[len("reason:"):].strip()
-        km = _KEY_RE.search(ln)
-        if km:
-            key = km.group(1)
-            cur["key"] = key
-            cid = cur.get("id") or ""
-            f, l, c = _split_id(cid)
-            cur.setdefault("file", f)
-            cur.setdefault("line", l)
-            cur.setdefault("origin", key.split("::")[-1] if "::" in key else "")
-            out[key] = cur
-            cur = None
-    return out
-
-
-def load_promotes():
-    """Union of the structured feed and the human log; structured wins."""
-    txt = _promotes_from_txt()
-    js = _promotes_from_jsonl()
-    merged = dict(txt)
-    merged.update(js)
-    return merged
 
 
 # --------------------------------------------------------------------------- #
@@ -320,7 +243,7 @@ def build_state_payload():
         items.append({
             **{k: p.get(k) for k in ("target", "id", "file", "line", "bug_class",
                                      "boundary", "confidence", "reason", "origin",
-                                     "ts", "source")},
+                                     "ts")},
             "key": key,
             "status": status,
             "section": section_for(status),

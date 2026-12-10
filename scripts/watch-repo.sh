@@ -172,9 +172,10 @@ with open(report,"w",encoding="utf-8") as f:
 print(f"promote={v.get('promote',0)} needs-context={v.get('needs-context',0)} reject={v.get('reject',0)}")
 PY
 
-# Append any promotes to the central Desktop log (shared across ALL targets),
-# regardless of triage rc -- partial promotes still deserve eyes; dedup by
-# target::id::origin (origin carries the sha) handles outage-resume re-diffs.
+# Append any promotes to the central structured store db/promotes/promotes.jsonl
+# (shared across ALL targets, read by the dashboard), regardless of triage rc --
+# partial promotes still deserve eyes; dedup by target::id::origin (origin carries
+# the sha) handles outage-resume re-diffs.
 python3 -I "$HUNT/orchestrator/log_promotes.py" --target "$T_NAME" \
   --triage "$DIFF_OUT" --origin "watch@$SHORT" 2>/dev/null || true
 

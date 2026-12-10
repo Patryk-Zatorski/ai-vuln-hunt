@@ -115,7 +115,6 @@ function card(p) {
   top.append(el("span", "tag target", p.target || "?"));
   if (p.bug_class) top.append(el("span", "tag cls", p.bug_class));
   if (p.confidence != null) top.append(el("span", "tag conf", "conf " + confStr(p.confidence)));
-  if (p.source === "txt") { const s = el("span", "tag", "legacy log"); s.title = "parsed from vuln-hunt-promotes.txt"; top.append(s); }
   c.append(top);
 
   c.append(el("div", "loc", p.file ? `${p.file}:${p.line != null ? p.line : "?"}` : (p.id || "?")));
