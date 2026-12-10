@@ -44,7 +44,9 @@ function renderStats(targets) {
   strip.innerHTML = "";
   for (const t of targets) {
     const card = el("div", "stat-card");
-    const name = el("div", "name");
+    const name = el("a", "name name-link");
+    name.href = "#/target/" + encodeURIComponent(t.name);
+    name.title = "open " + t.name + " details";
     const dot = el("span", "dot " + (t.timer_active === true ? "on" : t.timer_active === false ? "off" : ""));
     dot.title = t.timer_active === null ? "timer state unknown" : (t.timer_active ? "watch timer active" : "watch timer inactive");
     name.append(dot, document.createTextNode(t.name));
@@ -53,7 +55,7 @@ function renderStats(targets) {
     const row = el("div", "stat-row");
     const w = el("div");
     const wbig = el("div", "stat-big " + (t.waiting_for_llm > 0 ? "waiting" : "zero"), String(t.waiting_for_llm || 0));
-    w.append(wbig, el("div", "stat-label", "waiting · OmniRoute/Gemini"));
+    w.append(wbig, el("div", "stat-label", "waiting"));
     const o = el("div");
     o.style.textAlign = "right";
     o.append(el("div", "stat-big " + (t.open_promotes > 0 ? "" : "zero"), String(t.open_promotes || 0)),
@@ -258,11 +260,81 @@ async function confirmWhitelist() {
   }
 }
 
+/* ---------- detail (per-project) view ---------- */
+function currentRoute() {
+  const m = (location.hash || "#/").match(/^#\/target\/(.+)$/);
+  return m ? { view: "detail", name: decodeURIComponent(m[1]) } : { view: "main" };
+}
+
+function applyRoute() {
+  const r = currentRoute();
+  const main = $("#main-view"), detail = $("#detail-view");
+  if (r.view === "detail") {
+    main.classList.add("hidden");
+    detail.classList.remove("hidden");
+    renderDetail(r.name);
+  } else {
+    detail.classList.add("hidden");
+    main.classList.remove("hidden");
+    render();
+  }
+}
+
+async function renderDetail(name) {
+  const box = $("#detail-view");
+  if (!box.dataset.name || box.dataset.name !== name) {
+    box.innerHTML = "";
+    box.append(el("div", "detail-loading", "Loading " + name + "…"));
+    box.dataset.name = name;
+  }
+  let d;
+  try { d = await api("/api/target/" + encodeURIComponent(name)); }
+  catch (e) { box.innerHTML = ""; box.append(el("div", "error", "Failed: " + e.message)); return; }
+
+  const head = el("div", "detail-head");
+  head.append(el("span", "dot " + (d.timer_active === true ? "on" : d.timer_active === false ? "off" : "")));
+  head.append(el("h2", "", d.name));
+  if (d.asset) head.append(el("span", "detail-asset", d.asset));
+
+  const meta = el("div", "detail-meta");
+  if (d.branch) meta.append(el("span", "", "branch " + d.branch));
+  if (d.rule_profile) meta.append(el("span", "", "profile " + d.rule_profile));
+  if (d.last_sha) meta.append(el("span", "", "HEAD " + d.last_sha));
+
+  const grid = el("div", "detail-grid");
+  const stat = (label, val, sub) => {
+    const c = el("div", "detail-stat");
+    c.append(el("div", "detail-stat-val", val == null ? "—" : String(val)));
+    c.append(el("div", "detail-stat-label", label));
+    if (sub) c.append(el("div", "detail-stat-sub", sub));
+    return c;
+  };
+  grid.append(stat("total promotes", d.total_promotes));
+  grid.append(stat("total scans", d.total_scans));
+  grid.append(stat("waiting · OmniRoute/Gemini", d.waiting_for_llm));
+  grid.append(stat("time since last promote", d.last_promote_age || "—",
+    d.last_promote_is_enrollment ? "none yet — since enrollment" : null));
+  grid.append(stat("time since last scan", d.last_scan_age || "—"));
+  grid.append(stat("enrolled on", d.enrolled_on || "—", d.enrolled_age));
+
+  const sp = el("div", "detail-prompt");
+  sp.append(el("h3", "", "System prompt sent to Gemini (via OmniRoute)"));
+  const pre = el("pre", "prompt-pre");
+  pre.textContent = d.system_prompt || "";
+  sp.append(pre);
+
+  const back = el("button", "btn back-btn", "← Back to dashboard");
+  back.onclick = () => { location.hash = "#/"; };
+
+  box.innerHTML = "";
+  box.append(head, meta, grid, sp, back);
+}
+
 /* ---------- polling ---------- */
 async function refresh() {
   try {
     STATE = await api("/api/state");
-    render();
+    if (currentRoute().view === "main") render();
   } catch (e) {
     toast("refresh failed: " + e.message, true);
   }
@@ -291,4 +363,7 @@ $("#triage-all").addEventListener("click", async () => {
   await refresh();
 });
 
+window.addEventListener("hashchange", applyRoute);
+
 loop();
+applyRoute();

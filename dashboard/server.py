@@ -31,7 +31,7 @@ Config (config/.env or environment; environment wins):
 Run:  python3 -I dashboard/server.py
 """
 import os, sys, re, json, time, base64, hmac, shutil, threading, subprocess, queue
-import datetime, urllib.parse, socketserver
+import datetime, urllib.parse, socketserver, glob
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -264,6 +264,141 @@ def build_state_payload():
         "promotes": items,
         "claude_available": bool(CLAUDE_BIN and os.path.exists(CLAUDE_BIN)),
         "queue_depth": TRIAGE_Q.qsize(),
+    }
+
+
+# --------------------------------------------------------------------------- #
+# per-target detail page
+# --------------------------------------------------------------------------- #
+def _fmt_age(sec):
+    if sec is None:
+        return None
+    sec = max(0, int(sec))
+    d, rem = divmod(sec, 86400)
+    h, rem = divmod(rem, 3600)
+    m, _ = divmod(rem, 60)
+    if d:
+        return f"{d}d {h}h ago"
+    if h:
+        return f"{h}h {m}m ago"
+    if m:
+        return f"{m}m ago"
+    return "just now"
+
+
+def _parse_promote_ts(ts):
+    """'2026-12-06 22:22 CET' -> epoch seconds (local), best-effort."""
+    if not ts:
+        return None
+    try:
+        core = " ".join(str(ts).split()[:2])  # drop the trailing tz token
+        return datetime.datetime.strptime(core, "%Y-%m-%d %H:%M").timestamp()
+    except Exception:
+        return None
+
+
+def _enrolled_epoch(name):
+    """Enrollment ~= earliest activity for the target: the oldest file under
+    out/<name>/ or reports/<name>/ (git-init happened later and is the same date
+    for every target, so it's useless here). Fall back to the target config's
+    first commit, then its mtime, for a target that was never scanned."""
+    cands = []
+    for pat in (os.path.join(OUT_DIR, name, "*"), os.path.join(HUNT, "reports", name, "*")):
+        for p in glob.glob(pat):
+            try:
+                cands.append(os.path.getmtime(p))
+            except OSError:
+                pass
+    if cands:
+        return min(cands)
+    rel = os.path.join("targets", f"{name}.json")
+    try:
+        r = subprocess.run(["git", "-C", HUNT, "log", "--diff-filter=A", "--format=%aI",
+                            "--", rel], capture_output=True, text=True, timeout=5)
+        lines = [l for l in r.stdout.splitlines() if l.strip()]
+        if lines:
+            return datetime.datetime.fromisoformat(lines[-1]).timestamp()
+    except Exception:
+        pass
+    try:
+        return os.path.getmtime(os.path.join(TARGETS_DIR, f"{name}.json"))
+    except OSError:
+        return None
+
+
+def _scan_stats(name):
+    """(total diff-triage runs, epoch of the most recent scan activity)."""
+    reps = glob.glob(os.path.join(HUNT, "reports", name, "diff-*.md"))
+    total = len(reps)
+    mtimes = []
+    for r in reps:
+        try:
+            mtimes.append(os.path.getmtime(r))
+        except OSError:
+            pass
+    sha = os.path.join(OUT_DIR, name, "last-seen.sha")
+    if os.path.exists(sha):
+        try:
+            mtimes.append(os.path.getmtime(sha))
+        except OSError:
+            pass
+    if total == 0:  # fall back to per-sha triage outputs if no reports were written
+        tri = glob.glob(os.path.join(OUT_DIR, name, "triage-diff-*.jsonl"))
+        total = len(tri)
+        for t in tri:
+            try:
+                mtimes.append(os.path.getmtime(t))
+            except OSError:
+                pass
+    return total, (max(mtimes) if mtimes else None)
+
+
+def _system_prompt(name):
+    """Exactly what triage_omniroute.py sends to OmniRoute/Gemini as the system msg."""
+    try:
+        cfg = _target_cfg(name)
+        fb = feedback.load(name)
+        return (_target.build_sys(cfg)
+                + feedback.exemplars_block(fb) + feedback.lessons_block(fb))
+    except Exception as e:
+        return f"(could not build system prompt: {e})"
+
+
+def target_detail(name):
+    promotes = load_promotes()
+    mine = [p for p in promotes.values() if p.get("target") == name]
+    now = time.time()
+    enrolled = _enrolled_epoch(name)
+    pts = [e for e in (_parse_promote_ts(p.get("ts")) for p in mine) if e]
+    last_promote = max(pts) if pts else None
+    has_promote = last_promote is not None
+    # No promotes yet -> "time since last promote" counts from enrollment.
+    lp_epoch = last_promote if has_promote else enrolled
+    total_scans, last_scan = _scan_stats(name)
+    try:
+        raw = json.load(open(os.path.join(TARGETS_DIR, f"{name}.json"), encoding="utf-8"))
+    except Exception:
+        raw = {}
+    pend = _read_pending(name)
+    return {
+        "name": name,
+        "enrolled_on": (datetime.datetime.fromtimestamp(enrolled).strftime("%Y-%m-%d")
+                        if enrolled else None),
+        "enrolled_age": _fmt_age(now - enrolled) if enrolled else None,
+        "total_promotes": len(mine),
+        "total_scans": total_scans,
+        "last_promote_age": _fmt_age(now - lp_epoch) if lp_epoch else None,
+        "last_promote_is_enrollment": not has_promote,
+        "last_scan_age": _fmt_age(now - last_scan) if last_scan else None,
+        "waiting_for_llm": (pend or {}).get("remaining", 0) if pend else 0,
+        "pending": pend,
+        "last_sha": _last_sha(name),
+        "timer_active": _timer_active(name),
+        "branch": raw.get("branch"),
+        "repo_url": raw.get("repo_url"),
+        "asset": (raw.get("program") or {}).get("asset") or name,
+        "rule_profile": raw.get("rule_profile"),
+        "system_prompt": _system_prompt(name),
     }
 
 
@@ -627,6 +762,11 @@ class Handler(BaseHTTPRequestHandler):
                 {"error": "not found"}, 404)
         if path == "/api/state":
             return self._send_json(build_state_payload())
+        if path.startswith("/api/target/"):
+            name = urllib.parse.unquote(path[len("/api/target/"):])
+            if name not in list_targets():
+                return self._send_json({"error": "unknown target"}, 404)
+            return self._send_json(target_detail(name))
         return self._send_json({"error": "not found"}, 404)
 
     def do_POST(self):

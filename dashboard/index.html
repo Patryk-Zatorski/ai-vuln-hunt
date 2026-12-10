@@ -8,13 +8,13 @@
 </head>
 <body>
   <header class="banner">
-    <div class="brand">
+    <a class="brand" id="home-link" href="#/" title="back to dashboard">
       <span class="logo">🛡️</span>
       <div>
         <h1>vuln-hunt</h1>
         <p class="sub">promote triage &amp; pipeline stats</p>
       </div>
-    </div>
+    </a>
     <div class="banner-right">
       <span id="gen" class="gen"></span>
       <a id="omniroute" class="omni-link" href="#" target="_blank" rel="noopener">
@@ -23,6 +23,7 @@
     </div>
   </header>
 
+  <div id="main-view">
   <section id="stats" class="stats-strip" aria-label="per-target stats"></section>
 
   <main>
@@ -50,6 +51,9 @@
       </div>
     </div>
   </main>
+  </div><!-- /main-view -->
+
+  <section id="detail-view" class="hidden"></section>
 
   <!-- whitelist modal -->
   <div id="modal" class="modal hidden">
